@@ -101,7 +101,7 @@ public class SettingsPanel extends JPanel { // Screen where the Client user view
         saveButton.addActionListener(e -> save()); // Validates and writes settings when clicked.
         actions.add(saveButton); // Adds Save button.
 
-        JButton resetButton = new JButton("Reset to Default"); // Button to restore 127.0.0.1 and 8080 in the boxes.
+        JButton resetButton = new JButton("Reset to Default"); // Button to restore 127.0.0.1 and 8000 in the boxes.
         resetButton.setFont(Theme.font(Font.PLAIN, 13)); // Normal 13pt font.
         resetButton.setFocusPainted(false); // Hides dotted focus outline.
         resetButton.addActionListener(e -> resetToDefault()); // Loads defaults when clicked.
@@ -129,7 +129,7 @@ public class SettingsPanel extends JPanel { // Screen where the Client user view
     /** Fills the fields with the defaults. Nothing is saved until Save Settings is clicked. */
     private void resetToDefault() { // Copies default host and port into the inputs without saving to disk yet.
         hostField.setText(ClientConfig.DEFAULT_HOST); // Sets default IP (`127.0.0.1`).
-        portField.setText(String.valueOf(ClientConfig.DEFAULT_PORT)); // Sets default port (`8080`).
+        portField.setText(String.valueOf(ClientConfig.DEFAULT_PORT)); // Sets default port (`8000`).
         statusLabel.setForeground(Theme.MUTED); // Soft grey feedback color.
         statusLabel.setText("Defaults loaded. Click Save Settings to apply."); // Reminds the user to save.
     }

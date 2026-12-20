@@ -80,7 +80,7 @@ public final class AdminConfig { // Holds and saves the Admin app's Server IP an
         return DEFAULT_HOST; // Sends back `DEFAULT_HOST`.
     }
 
-    public static int getDefaultPort() { // Returns the fallback default port (`8080`).
+    public static int getDefaultPort() { // Returns the fallback default port (`8000`).
         return DEFAULT_PORT; // Sends back `DEFAULT_PORT`.
     }
 }
