@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?> <!-- Declares XML version and UTF-8 character encoding for this Eclipse classpath file. -->
+<classpath> <!-- Root element defining how Eclipse builds and runs the Java project. -->
+	<classpathentry kind="src" path="Server" excluding="out/|out/**|announcements/|announcements/**"/> <!-- Treats the Server folder as Java source code, ignoring compiled output and saved announcement files. -->
+	<classpathentry kind="src" path="Admin" excluding="out/|out/**|SaveSettings/|SaveSettings/**"/> <!-- Treats the Admin folder as Java source code, ignoring compiled output and saved settings files. -->
+	<classpathentry kind="src" path="Client" excluding="out/|out/**|SaveSettings/|SaveSettings/**"/> <!-- Treats the Client folder as Java source code, ignoring compiled output and saved settings files. -->
+	<classpathentry kind="con" path="org.eclipse.jdt.launching.JRE_CONTAINER"/> <!-- Links the default Java Runtime Environment needed to compile and run the apps. -->
+	<classpathentry kind="output" path="out"/> <!-- Sends all compiled `.class` files into the shared `out` folder. -->
+</classpath>

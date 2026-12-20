@@ -1,29 +1,28 @@
 # LAN-Based Announcement System
 
-A simple desktop announcement system for a local area network (LAN), written in
-plain Java (Swing + TCP sockets). It is split into three independent
-applications that talk to each other over real TCP connections:
+A desktop announcement system for a local area network (LAN), written in plain
+Java (Swing + TCP sockets). It consists of three independent applications:
 
 | Application | Purpose |
 |-------------|---------|
-| **Server**  | Listens for connections, authenticates the Admin, stores announcements on disk, and broadcasts every change to connected Clients. |
-| **Admin**   | Login-protected dashboard where an administrator posts, edits, and deletes announcements and configures the Server address. |
-| **Client**  | Read-only viewer. It shows the latest announcement, recent announcements, a searchable history with full details, and live connection status. |
+| **Server** | Accepts connections, authenticates the Admin, stores announcements on disk, and broadcasts changes to connected Clients. |
+| **Admin** | Login-protected dashboard for posting, editing and deleting announcements, and for configuring the Server address. |
+| **Client** | Read-only viewer with a latest-announcement card, recent list, searchable history, details dialog, connection status and Server settings. |
 
-No external libraries, frameworks, Maven, or Gradle are needed - only the JDK.
+No external libraries, Maven or Gradle are needed - only the JDK.
 
 ---
 
 ## 1. Requirements
 
 - **JDK 11 or newer** (developed and tested with OpenJDK 25 / Temurin 25).
-  `java` and `javac` must be available on the `PATH`.
-- **Windows** (the provided `.bat` scripts are for Windows; the Java code itself
-  also works on any OS with a JDK).
-- For multi-computer testing: all computers must be on the **same LAN** (same
+  `java` and `javac` must be on the `PATH`.
+- **Windows** for the provided `.bat` scripts (the Java code also runs on other
+  systems with a JDK).
+- For multi-computer use, all computers must be on the **same LAN** (same
   router / Wi-Fi network).
 
-Check your JDK from Command Prompt:
+Check the JDK from Command Prompt:
 
 ```bat
 java -version
@@ -32,60 +31,94 @@ javac -version
 
 ---
 
-## 2. Folder Structure
+## 2. Project Layout and IDE Metadata
 
-```
+Each application folder is a Java source root. Sources live under
+`com\announcement\<module>\...`, so package names and folder paths match:
+
+- `Server\com\announcement\server\...`
+- `Admin\com\announcement\admin\...`
+- `Client\com\announcement\client\...`
+
+IDE metadata files at the repository root:
+
+| File | Purpose |
+|------|---------|
+| `.classpath` | Eclipse classpath: marks `Server`, `Admin` and `Client` as source folders, sets output to `out`, and excludes generated/runtime folders (`out`, `Server/announcements`, `Admin/SaveSettings`, `Client/SaveSettings`). |
+| `.project` | Eclipse project description with matching filtered resources for `.git`, `out`, `Server/announcements`, `Admin/SaveSettings` and `Client/SaveSettings`. |
+| `.vscode\settings.json` | VS Code Java settings: sets `java.project.sourcePaths` to `Server`, `Admin`, `Client`, sets output to `out`, applies resource filters, and sets `"files.exclude": { "**/out": true }`. |
+| `.gitignore` | Ignores `**/out/`, `*.class`, `*.log` and OS junk files. |
+
+The `"**/out": true` entry in `.vscode\settings.json` is why **no `out\` folder
+appears in the VS Code Explorer**. The compiled class files still exist on disk
+(for example `Server\out`, `Admin\out`, `Client\out`) and are used by the run
+scripts. Remove that entry from `files.exclude` if you want to see them.
+`.classpath` and `.vscode\settings.json` name `out` as the IDE output path,
+while the batch build scripts compile each app into its own `out\` folder.
+
+```text
 AnnouncementSystem/
-├── Server/
-│   ├── config/ServerConfig.java        Port, storage location, admin credentials (hashed)
-│   ├── model/Announcement.java         Announcement data model
-│   ├── protocol/MessageProtocol.java   Line-based protocol, Base64 fields, record (de)serialization
-│   ├── storage/AnnouncementStore.java  File storage, create/update/delete, expiry calculation
-│   ├── network/AnnouncementServer.java TCP ServerSocket, accepts connections, broadcasts
-│   ├── network/ClientHandler.java      One connection per thread; LOGIN/POST/EDIT/DELETE/LIST/PING
-│   ├── app/ServerMain.java             Entry point
-│   ├── build.bat                       Compile the Server
-│   └── announcements/announcements.db  Created automatically at first start (persistent data)
-├── Admin/
-│   ├── config/AdminConfig.java         Server IP/port, saved to admin-config.properties
-│   ├── model/Announcement.java         Announcement model
-│   ├── model/AdminSession.java         Logged-in admin info
-│   ├── auth/LoginPanel.java            Login card
-│   ├── auth/AuthService.java           Login/logout through the Server
-│   ├── network/AdminSocketClient.java  TCP client with request/response matching
-│   ├── ui/AdminFrame.java              Main window, CardLayout navigation
-│   ├── ui/SidebarPanel.java            Sidebar navigation
-│   ├── ui/Theme.java                   Colours, fonts, shared styling
-│   ├── compose/ComposePanel.java       Announcement form + send logic
-│   ├── compose/PreviewPanel.java       Live preview (local only)
-│   ├── history/HistoryPanel.java       History table, Edit, Delete
-│   ├── history/RecentTableModel.java   JTable model
-│   ├── settings/SettingsPanel.java     Server IP/port settings
-│   ├── settings/AboutDialog.java       About dialog
-│   ├── app/AdminMain.java              Entry point
-│   ├── build.bat                       Compile the Admin app
-│   └── admin-config.properties         Created when settings are saved
-├── Client/
-│   ├── config/ClientConfig.java        Server IP/port, saved to client-config.properties
-│   ├── model/Announcement.java         Announcement model
-│   ├── network/ClientSocketListener.java  Connection loop, auto-reconnect, broadcasts, LIST
-│   ├── ui/ClientFrame.java             Main window, forwards socket events to the EDT
-│   ├── ui/SidebarPanel.java            Sidebar + connection indicator
-│   ├── ui/Theme.java                   Colours, fonts, shared styling
-│   ├── home/HomePanel.java             Welcome banner + latest/recent sections
-│   ├── home/LatestCardPanel.java       Prominent latest announcement card
-│   ├── home/RecentListPanel.java       Recent announcements list
-│   ├── history/HistoryPanel.java       Searchable history table
-│   ├── history/DetailDialog.java       Full announcement details
-│   ├── about/AboutPanel.java           About page
-│   ├── app/ClientMain.java             Entry point
-│   ├── build.bat                       Compile the Client app
-│   └── client-config.properties        Created when settings are saved
-├── build_all.bat                       Builds all three applications
-├── run_server.bat                      Starts the Server
-├── run_admin.bat                       Starts the Admin application
-├── run_client.bat                      Starts the Client application
-└── README.md
+├── .classpath
+├── .project
+├── .gitignore
+├── .vscode\settings.json
+├── build_all.bat
+├── run_server.bat
+├── run_admin.bat
+├── run_client.bat
+├── README.md
+├── Server\
+│   ├── com\announcement\server\
+│   │   ├── app\ServerMain.java
+│   │   ├── config\ServerConfig.java
+│   │   ├── model\Announcement.java
+│   │   ├── network\AnnouncementServer.java
+│   │   ├── network\ClientHandler.java
+│   │   ├── protocol\MessageProtocol.java
+│   │   └── storage\AnnouncementStore.java
+│   ├── build.bat
+│   ├── out\                                  generated by build.bat
+│   └── announcements\announcements.db       created at runtime
+├── Admin\
+│   ├── com\announcement\admin\
+│   │   ├── app\AdminMain.java
+│   │   ├── auth\AuthService.java
+│   │   ├── auth\LoginPanel.java
+│   │   ├── compose\ComposePanel.java
+│   │   ├── compose\PreviewPanel.java
+│   │   ├── config\AdminConfig.java
+│   │   ├── history\HistoryPanel.java
+│   │   ├── history\RecentTableModel.java
+│   │   ├── model\AdminSession.java
+│   │   ├── model\Announcement.java
+│   │   ├── network\AdminSocketClient.java
+│   │   ├── settings\AboutDialog.java
+│   │   ├── settings\SettingsPanel.java
+│   │   ├── ui\AdminFrame.java
+│   │   ├── ui\SidebarPanel.java
+│   │   └── ui\Theme.java
+│   ├── build.bat
+│   ├── out\                                  generated by build.bat
+│   └── SaveSettings\admin-config.properties  created when settings are saved
+└── Client\
+    ├── com\announcement\client\
+    │   ├── about\AboutPanel.java
+    │   ├── app\ClientMain.java
+    │   ├── config\ClientConfig.java
+    │   ├── history\DetailDialog.java
+    │   ├── history\HistoryPanel.java
+    │   ├── home\HomePanel.java
+    │   ├── home\LatestCardPanel.java
+    │   ├── home\RecentListPanel.java
+    │   ├── model\Announcement.java
+    │   ├── network\ClientSocketListener.java
+    │   ├── settings\SettingsPanel.java
+    │   ├── ui\ClientFrame.java
+    │   ├── ui\SidebarPanel.java
+    │   └── ui\Theme.java
+    ├── build.bat
+    ├── out\                                  generated by build.bat
+    └── SaveSettings\client-config.properties  created when settings are saved
 ```
 
 ---
@@ -94,23 +127,32 @@ AnnouncementSystem/
 
 | Username | Password |
 |----------|----------|
-| `admin`  | `admin123` |
+| `admin` | `admin123` |
 
-The Admin application does **not** check the password locally. It sends the
+The Admin application does **not** validate the password locally. It sends the
 credentials to the Server, and only the Server decides whether they are valid.
-The Server stores only a SHA-256 hash of the password (`Server/config/ServerConfig.java`).
+The Server stores only a SHA-256 hash of the password in
+`Server\com\announcement\server\config\ServerConfig.java`.
 
 ---
 
 ## 4. Build and Run (same computer)
 
-Open **Command Prompt** in the `AnnouncementSystem` folder.
+Run the commands below from the `AnnouncementSystem` folder.
+
+> **Command Prompt vs PowerShell:** in Command Prompt run scripts directly, for
+> example `run_admin.bat`. In PowerShell, prefix scripts in the current folder
+> with `.\`, for example `.\run_admin.bat`. The same applies to
+> `build_all.bat`, `run_server.bat`, `run_client.bat` and the per-app
+> `build.bat` scripts.
 
 ### Build everything at once
 
 ```bat
 build_all.bat
 ```
+
+PowerShell: `.\build_all.bat`
 
 ### Or build each application separately
 
@@ -128,94 +170,113 @@ build.bat
 cd ..
 ```
 
-Each `build.bat` compiles all `.java` files of that application into its own
-`out` folder. The equivalent manual commands are:
+In PowerShell use `.\build.bat` in each folder. Each `build.bat` deletes and
+recreates that application's `out\` folder and compiles all of its `.java`
+files into it.
 
-```bat
-cd Server
-mkdir out
-dir /s /b *.java > sources.txt
-javac -d out @sources.txt
-java -cp out com.announcement.server.app.ServerMain
-```
-
-```bat
-cd Admin
-mkdir out
-dir /s /b *.java > sources.txt
-javac -d out @sources.txt
-java -cp out com.announcement.admin.app.AdminMain
-```
-
-```bat
-cd Client
-mkdir out
-dir /s /b *.java > sources.txt
-javac -d out @sources.txt
-java -cp out com.announcement.client.app.ClientMain
-```
+| Application | Build script | Output | Main class | Run script |
+|-------------|--------------|--------|------------|------------|
+| Server | `Server\build.bat` | `Server\out` | `com.announcement.server.app.ServerMain` | `run_server.bat [port]` |
+| Admin | `Admin\build.bat` | `Admin\out` | `com.announcement.admin.app.AdminMain` | `run_admin.bat` |
+| Client | `Client\build.bat` | `Client\out` | `com.announcement.client.app.ClientMain` | `run_client.bat` |
 
 ### Run
 
-Open **three separate Command Prompt windows** in the `AnnouncementSystem` folder:
+Open three separate terminals in the `AnnouncementSystem` folder:
+
+Command Prompt:
 
 ```bat
 :: Window 1 - Server (keep it open)
 run_server.bat
-```
 
-```bat
 :: Window 2 - Admin
 run_admin.bat
-```
 
-```bat
 :: Window 3 - Client
 run_client.bat
 ```
 
-`run_server.bat` also accepts an optional port: `run_server.bat 8080`.
+PowerShell:
 
-### Server console output
-
-The Server prints timestamped logs for startup, the listening port, the storage
-file location, every connection/disconnection, Admin login attempts,
-announcement creation/editing/deletion, and every broadcast (including how many
-Clients received it). Example:
-
+```powershell
+.\run_server.bat
+.\run_admin.bat
+.\run_client.bat
 ```
-[10:15:02] Server started. Listening on port 8080 (all interfaces).
-[10:15:02] Storage file: C:\...\Server\announcements\announcements.db
-[10:15:20] Connection accepted from /192.168.1.25:51244
-[10:15:26] Admin login success from /192.168.1.25:51244
-[10:15:41] Announcement created: "Office closed on Friday" (id 5d0c...)
-[10:15:41] Broadcast CREATED to 2 client(s)
-```
+
+Each run script switches into its application folder and starts Java with
+`-cp out`. If the main class is missing, the script first runs `build_all.bat`.
+`run_server.bat` accepts an optional port, for example `run_server.bat 8080`
+or `.\run_server.bat 8080`.
+
+The Server console logs startup, the listening port, the storage file path,
+connections/disconnections, Admin login attempts, create/edit/delete actions,
+and each broadcast with the number of Clients that received it.
 
 ---
 
 ## 5. Configuration (Server IP and Port)
 
-- **Server port:** `Server/config/ServerConfig.java` → `DEFAULT_PORT = 8080`
-  (or pass a port on the command line: `run_server.bat 9090`).
-- **Admin:** sidebar → **Settings** → enter Server IP address and port → **Save Settings**.
-  Saved to `Admin/admin-config.properties`. After saving you are returned to the
-  login screen so the new address is used.
-- **Client:** there is no settings screen; edit `Client/client-config.properties`
-  (created next to the Client working folder) or create it manually:
+### Server
+
+- Default TCP port: `8080`, from
+  `Server\com\announcement\server\config\ServerConfig.java`
+  (`DEFAULT_PORT`). Override it on the command line, for example
+  `run_server.bat 9090` or `.\run_server.bat 9090`.
+- Data is stored in `Server\announcements\announcements.db` (relative to the
+  `Server` working folder). The `announcements` folder is created automatically,
+  and the `.db` file is written when announcements are saved or changed.
+
+### Admin
+
+- Settings file: `Admin\SaveSettings\admin-config.properties`, handled by
+  `AdminConfig` (`Admin\com\announcement\admin\config\AdminConfig.java`).
+- Defaults when no file exists: host `127.0.0.1`, port `8080`.
+- Format:
+
+  ```properties
+  server.host=127.0.0.1
+  server.port=8080
+  ```
+
+- The **login screen** has a **Settings** button that opens a modal
+  **Server Settings** dialog. Saving writes the file, closes the dialog and
+  refreshes the server address shown on the login screen.
+- After login, **Settings** in the sidebar opens the dashboard Settings page
+  (`SettingsPanel`). Saving writes the file, shows a confirmation, logs the
+  Admin out and returns to the login screen so the new address is used.
+- Both forms validate that the host is not empty and that the port is a whole
+  number from `1` to `65535`.
+- **Reset to Default** fills the fields with `127.0.0.1` and `8080`. It does
+  **not** save by itself - click **Save Settings** to apply and persist.
+
+### Client
+
+- Settings file: `Client\SaveSettings\client-config.properties`, handled by
+  `ClientConfig` (`Client\com\announcement\client\config\ClientConfig.java`).
+- Defaults when no file exists: host `127.0.0.1`, port `8080`.
+- **Settings** in the Client sidebar opens a modal **Connection Settings**
+  dialog (`SettingsPanel`). It has the same fields, host/port validation
+  (`1..65535`) and **Reset to Default** button as the Admin form (reset only
+  fills the fields until **Save Settings** is clicked).
+- Saving writes `Client\SaveSettings\client-config.properties`, closes the
+  dialog, and immediately calls `ClientSocketListener.reconnect()` so the
+  Client drops the old connection and connects with the new host/port. The
+  Client has no login screen and no logout-on-save flow.
+- The Client also reconnects automatically about every **4 seconds** after a
+  disconnect or failed connection, and requests the active announcement list
+  when it reconnects.
+- You can also edit the properties file while the Client is closed:
 
   ```properties
   server.host=192.168.1.50
   server.port=8080
   ```
 
-  Then start the Client again.
-
-Defaults when no settings file exists: `127.0.0.1` port `8080`.
-
 > `127.0.0.1` (localhost) only works when the Client/Admin run on the **same
-> computer** as the Server. For two or more computers, use the Server PC's LAN
-> IPv4 address (for example `192.168.1.50`).
+> computer** as the Server. On other computers, use the Server PC's LAN IPv4
+> address (for example `192.168.1.50`).
 
 If you change the port on the Server, use the same port in Admin and Client.
 
@@ -223,45 +284,47 @@ If you change the port on the Server, use the same port in Admin and Client.
 
 ## 6. Local Testing (one computer)
 
-1. Start the Server: `run_server.bat`.
-2. Start the Admin: `run_admin.bat`. Log in with `admin` / `admin123`.
-3. Start one or more Clients: `run_client.bat`.
-   The Client sidebar shows a green dot and **"Connected to Server"**.
-4. In the Admin, type a **Title** and **Message**, choose a **Duration**
-   (1 Day, 3 Days, 1 Week, Until Removed). The right-hand panel previews the
-   announcement live without contacting the Server.
-5. Click **Send Announcement**.
-   - The form clears only after the Server acknowledges the announcement.
-   - All connected Clients immediately show it in the **Latest Announcement**
-     card and the **Recent Announcements** list; no restart is needed.
-6. Click **View All** (or **History** in the sidebar) to see the history table:
-   Date & Time, Title, Duration. Select a row and click **Edit** or **Delete**.
-   - Edit: change title, message and/or duration; save. Clients update instantly.
-   - Delete: confirm; the announcement disappears from Clients immediately.
-7. Try the Client features: search field in **History**, double-click a row (or
-   **View Details**) to open the full announcement, **Refresh** button on Home,
-   and the "Last updated" timestamp.
-8. Test disconnect: close the Server window. The Client indicator turns red and
-   shows **"Disconnected from Server"**. Start the Server again - the Client
-   reconnects automatically within about 4 seconds and refreshes its list.
-9. Test persistence: post an announcement, close the Server, start it again.
-   The announcement is still there (stored in
-   `Server/announcements/announcements.db`) and is reloaded for Clients.
-10. Test logout: in the Admin sidebar click **Logout**, confirm, and you return
+1. Start the Server: `run_server.bat` (PowerShell: `.\run_server.bat`).
+2. Start the Admin: `run_admin.bat` (PowerShell: `.\run_admin.bat`). Log in
+   with `admin` / `admin123`.
+3. Start one or more Clients: `run_client.bat` (PowerShell:
+   `.\run_client.bat`). The Client sidebar shows a green dot and
+   **"Connected to Server"**.
+4. In the Admin, enter a **Title** and **Message**, and choose a **Duration**
+   (1 Day, 3 Days, 1 Week, Until Removed). The preview panel shows a local
+   live preview.
+5. Click **Send Announcement**. The form clears after the Server acknowledges
+   it, and every connected Client immediately shows the announcement in the
+   **Latest Announcement** card and **Recent Announcements** list.
+6. Open **History** (or **View All**) to see Date & Time, Title and Duration.
+   Select a row and click **Edit** or **Delete**; connected Clients update
+   immediately.
+7. In the Client, try **History** search, double-click a row (or **View
+   Details**) for full details, **Refresh** on Home, and the last-updated time.
+8. Open Client **Settings**, change the values, or click **Reset to Default**
+   and then **Save Settings**; the dialog closes and the Client reconnects to
+   the configured address.
+9. Stop the Server: the Client indicator turns red and shows **"Disconnected
+   from Server"**. Start the Server again; the Client reconnects automatically
+   within about 4 seconds and reloads the list.
+10. Restart the Server after posting an announcement to confirm persistence
+    from `Server\announcements\announcements.db`.
+11. In the Admin sidebar, click **Logout** and confirm to return to the login
+    screen. Saving settings from the logged-in Settings page also returns you
     to the login screen.
 
-**Duration / expiry:** the Server calculates the expiry time. Expired
-announcements are no longer sent to Clients (they disappear on the next refresh
-or list request), but they remain in the Admin history table marked
-`(expired)` and can still be edited or deleted by the Admin.
+**Duration / expiry:** the Server calculates expiry at creation, and again from
+the time of an edit. Expired announcements are not sent to Clients (Clients
+hide inactive Home items on update and drop them on the next list request).
+Admin history still shows all records, marking expired ones `(expired)`, and
+the Admin can edit or delete them.
 
 ---
 
 ## 7. Two-PC (or more) LAN Testing
 
-Use one computer as the **Server PC** and one or more other computers as
-**Admin PC / Client PC**. All computers must be connected to the same router or
-Wi-Fi network.
+Use one computer as the **Server PC** and others as **Admin PC / Client PC**.
+All computers must be on the same router or Wi-Fi network.
 
 ### Step 1 - Start the Server on the Server PC
 
@@ -269,8 +332,8 @@ Wi-Fi network.
 run_server.bat
 ```
 
-Allow Java through Windows Firewall when prompted (see section 8). The Server
-listens on **all network interfaces**, so other computers can connect.
+Allow Java through Windows Firewall if prompted (section 8). The Server binds
+to **all network interfaces**, so other computers can connect.
 
 ### Step 2 - Find the Server PC's LAN IPv4 address
 
@@ -280,101 +343,94 @@ On the Server PC, open Command Prompt and run:
 ipconfig
 ```
 
-Look at the adapter you are using (for example **Wireless LAN adapter Wi-Fi**
-or **Ethernet adapter Ethernet**):
+Under the adapter in use (for example **Wireless LAN adapter Wi-Fi** or
+**Ethernet adapter Ethernet**), find:
 
-```
+```text
 IPv4 Address. . . . . . . . . . . : 192.168.1.50
 Subnet Mask . . . . . . . . . . . : 255.255.255.0
 Default Gateway . . . . . . . . . : 192.168.1.1
 ```
 
-Write down the **IPv4 Address** (here `192.168.1.50`). Do **not** use the
-Default Gateway address and do not use `127.0.0.1` on the other PCs.
+Use the **IPv4 Address** (here `192.168.1.50`). Do **not** use the Default
+Gateway address, and do not use `127.0.0.1` on the other PCs.
 
 ### Step 3 - Configure the Admin PC
 
-On the Admin PC:
-
-1. Start `run_admin.bat`.
-2. Go to **Settings**, enter:
-   - Server IP address: `192.168.1.50` (the Server PC's IPv4 address)
-   - Server port: `8080`
-3. Click **Save Settings**.
-4. Log in with `admin` / `admin123`.
+1. Start `run_admin.bat` (PowerShell: `.\run_admin.bat`).
+2. On the login screen click **Settings** (or log in first and use the
+   sidebar **Settings** page).
+3. Enter the Server PC's IPv4 address (for example `192.168.1.50`) and port
+   `8080`, then click **Save Settings**.
+4. Log in (or log in again if the dashboard Settings page logged you out) with
+   `admin` / `admin123`.
 
 ### Step 4 - Configure the Client PC(s)
 
-On each Client PC, create/edit `Client/client-config.properties`:
+On each Client PC:
 
-```properties
-server.host=192.168.1.50
-server.port=8080
-```
+1. Start `run_client.bat` (PowerShell: `.\run_client.bat`).
+2. Click **Settings** in the sidebar.
+3. In the modal **Connection Settings** dialog enter the Server PC's IPv4
+   address and port `8080`, then click **Save Settings**.
+4. The dialog closes and the Client automatically reconnects. The status
+   indicator should turn green and show **"Connected to Server"**.
 
-(The Client reads this file at startup. Replace the IP with your Server PC's
-address.) Start `run_client.bat`. The indicator should turn green:
-**"Connected to Server"**.
+Alternatively, while the Client is closed you can create/edit
+`Client\SaveSettings\client-config.properties` with the Server IP and port,
+then start the Client. The Client has no login screen or logout-on-save step;
+saving settings reconnects immediately.
 
 ### Step 5 - Test broadcasting, edit, and delete
 
-1. From the Admin (on the Admin PC), post an announcement.
+1. From the Admin, post an announcement.
 2. Every connected Client PC should display it immediately.
-3. Edit the announcement in **History**. Every Client PC should show the new
-   text right away.
-4. Delete the announcement. It should disappear from every Client PC.
-5. Start a second Client on another PC (or on the same PC) - it receives the
-   current active announcements as soon as it connects.
+3. Edit the announcement in **History**; every Client should show the new text.
+4. Delete it; it should disappear from every Client.
+5. Start another Client - it receives active announcements on connect.
 
-### Step 6 - Test reconnection
+### Step 6 - Test reconnection and persistence
 
-1. Close the Server window on the Server PC. All Clients show
-   **"Disconnected from Server"**.
-2. Start the Server again. Clients reconnect automatically (about every 4
-   seconds) and reload the announcement list.
+1. Close the Server window; Clients show **"Disconnected from Server"**.
+2. Start the Server again; Clients reconnect automatically and reload the list.
+3. Post an announcement, restart the Server, and confirm it is still present
+   from `Server\announcements\announcements.db`.
 
-### Step 7 - Test persistence after restarting the Server
-
-1. Post an announcement.
-2. Close the Server (Ctrl + C or close the window) and start it again.
-3. Connect a Client or open the Admin history - the announcement is still there.
-   It is stored in `Server/announcements/announcements.db` and loaded on startup.
-
-### Same-PC check with localhost
-
-To verify everything on a single PC first, leave the default address
-`127.0.0.1` and port `8080` unchanged and follow section 6.
+To verify everything on one PC first, leave the default address `127.0.0.1`
+and port `8080` unchanged and follow section 6.
 
 ---
 
 ## 8. Windows Firewall
 
-Windows Defender Firewall may block incoming connections to the Server unless
-Java is allowed. Do **one** of the following on the **Server PC**:
+On the **Server PC**, allow inbound **TCP port 8080** on the **Private**
+firewall profile (replace `8080` with your chosen port if different).
 
 ### Option A - Allow when prompted
 
-The first time the Server starts, Windows may show a **Windows Security Alert**
-("Java(TM) Platform SE binary"). Tick **Private networks** and click
-**Allow access**. Do the same for the Admin/Client if prompted.
+The first time the Server starts, Windows may show a **Windows Security
+Alert** ("Java(TM) Platform SE binary"). Tick **Private networks** and click
+**Allow access**.
 
 ### Option B - Create an inbound rule manually
 
-1. Open **Start** → search **Windows Defender Firewall with Advanced Security**.
-2. Click **Inbound Rules** → **New Rule...**
-3. Select **Port** → **Next**.
-4. Select **TCP**, **Specific local ports**: `8080` (or your chosen port) → **Next**.
-5. Select **Allow the connection** → **Next**.
-6. Tick **Private** (and **Domain** if your network uses it) → **Next**.
-7. Name it `LAN Announcement Server` → **Finish**.
+1. Open **Start** and search **Windows Defender Firewall with Advanced
+   Security**.
+2. Click **Inbound Rules** -> **New Rule...**
+3. Select **Port** -> **Next**.
+4. Select **TCP**, **Specific local ports**: `8080` -> **Next**.
+5. Select **Allow the connection** -> **Next**.
+6. Tick **Private** -> **Next**.
+7. Name it `LAN Announcement Server` -> **Finish**.
 
-Also make sure the network profile is set to **Private**:
-Settings → Network & Internet → Wi-Fi/Ethernet → your network → **Private network**.
+Also make sure the active network profile is **Private**:
+Settings -> Network & Internet -> Wi-Fi/Ethernet -> your network ->
+**Private network**.
 
 ### Option C - Command Prompt (run as Administrator)
 
 ```bat
-netsh advfirewall firewall add rule name="LAN Announcement Server" dir=in action=allow protocol=TCP localport=8080
+netsh advfirewall firewall add rule name="LAN Announcement Server" dir=in action=allow protocol=TCP localport=8080 profile=private
 ```
 
 ---
@@ -385,55 +441,55 @@ netsh advfirewall firewall add rule name="LAN Announcement Server" dir=in action
 
 Every message is **one line** of UTF-8 text:
 
-```
+```text
 TYPE|requestId|field1|field2|...
 ```
 
-Every field value is **Base64-encoded UTF-8**, so spaces, `|`, commas and
-multiline messages are transmitted safely. The server parses and validates
-every line in `Server/protocol/MessageProtocol.java`.
+Payload fields are **Base64-encoded UTF-8** (request ids and `OK`/`ERROR`
+status tokens stay plain), so spaces, `|`, commas and multiline messages travel
+safely. The Server parses and validates every line in
+`Server\com\announcement\server\protocol\MessageProtocol.java`.
 
 | Message | Direction | Meaning |
 |---------|-----------|---------|
-| `LOGIN\|id\|user\|pass` | Admin → Server | Authenticate as admin |
-| `POST\|id\|title\|message\|duration` | Admin → Server | Create an announcement |
-| `EDIT\|id\|annId\|title\|message\|duration` | Admin → Server | Update an announcement |
-| `DELETE\|id\|annId` | Admin → Server | Delete an announcement |
-| `LIST\|id` | Admin/Client → Server | Request announcements (Admin: all records; Client: active only) |
-| `PING\|id` | any → Server | Health check |
-| `DISCONNECT\|id` | any → Server | Graceful close |
-| `ACK\|id\|OK\|payload` | Server → requester | Success response, matched by request id |
-| `ACK\|id\|ERROR\|message` | Server → requester | Error response |
-| `BROADCAST\|-\|action\|payload` | Server → Clients | `CREATED`, `UPDATED` (full record) or `DELETED` (id) |
+| `LOGIN\|id\|user\|pass` | Admin -> Server | Authenticate as admin |
+| `POST\|id\|title\|message\|duration` | Admin -> Server | Create an announcement |
+| `EDIT\|id\|annId\|title\|message\|duration` | Admin -> Server | Update an announcement |
+| `DELETE\|id\|annId` | Admin -> Server | Delete an announcement |
+| `LIST\|id` | Admin/Client -> Server | Request announcements (Admin: all records; Client: active only) |
+| `PING\|id` | any -> Server | Health check |
+| `DISCONNECT\|id` | any -> Server | Graceful close |
+| `ACK\|id\|OK\|payload` | Server -> requester | Success response, matched by request id |
+| `ACK\|id\|ERROR\|message` | Server -> requester | Error response |
+| `BROADCAST\|-\|action\|payload` | Server -> Clients | `CREATED`, `UPDATED` (full record) or `DELETED` (id) |
 
 Announcements are serialized as
-`base64(id),base64(title),base64(message),createdAtMillis,base64(duration),expiresAtMillis`
-and lists of them are joined with `;`.
+`base64(id),base64(title),base64(message),createdAtMillis,base64(duration),expiresAtMillis`;
+lists are joined with `;`.
 
 ### Threading
 
 - **Server:** one thread per connection; broadcasts use a thread-safe list
-  (`CopyOnWriteArrayList`) and each write is synchronized on the sender's
-  `PrintWriter`. A dead client cannot stop broadcasts to others.
-- **Admin:** `SwingWorker` performs every network call; the socket reader thread
-  only queues `ACK` lines, matched to requests by numeric request id with a
-  10-second timeout. The Send button is disabled while a post is in flight.
+  (`CopyOnWriteArrayList`) and each write is synchronized. Broken connections
+  are skipped, and broadcasts go only to subscribed Client connections.
+- **Admin:** `SwingWorker` performs network calls off the Swing EDT; the socket
+  reader thread queues `ACK` lines, matched by request id with a 10-second
+  response timeout (5-second connect timeout).
 - **Client:** a background connection thread reads `LIST` responses and
-  `BROADCAST` lines. Updates are handed to Swing through
-  `SwingUtilities.invokeLater`. After an unexpected disconnect it waits 4
-  seconds before retrying, shown by the connection indicator.
-- No blocking socket operation ever runs on the Swing Event Dispatch Thread.
+  `BROADCAST` lines. Updates are passed to Swing through
+  `SwingUtilities.invokeLater`. The connection loop retries after 4 seconds
+  (`RETRY_DELAY_MS`) and reconnecting from Settings is immediate.
 
 ### Files written at runtime
 
 | File | Written by | Content |
 |------|-----------|---------|
-| `Server/announcements/announcements.db` | Server | Persistent announcements |
-| `Admin/admin-config.properties` | Admin | Server IP and port |
-| `Client/client-config.properties` | Client (read at startup) | Server IP and port |
+| `Server\announcements\announcements.db` | Server | Persistent announcements |
+| `Admin\SaveSettings\admin-config.properties` | Admin | Server IP and port |
+| `Client\SaveSettings\client-config.properties` | Client | Server IP and port |
 
-All paths are relative to the folder each application is started from (the
-`run_*.bat` scripts start each app inside its own folder).
+Paths are relative to each application's working folder; the `run_*.bat`
+scripts switch into the corresponding app folder before starting Java.
 
 ---
 
@@ -441,30 +497,33 @@ All paths are relative to the folder each application is started from (the
 
 | Problem | Likely cause | Solution |
 |---------|--------------|----------|
-| Client shows **Disconnected from Server** | Server not running, wrong IP/port, or firewall blocking | Start the Server; check `client-config.properties`; allow port 8080 in Windows Firewall; verify both PCs are on the same LAN. |
-| Admin login says **"Could not connect"** / **"Connection refused"** | Wrong Server IP/port in Admin Settings | Open **Settings**, enter the Server PC's IPv4 address and port, save, log in again. |
-| Works on the Server PC but not from another PC | Admin/Client still use `127.0.0.1` | Replace `127.0.0.1` with the Server PC's LAN IPv4 address from `ipconfig`. |
-| `Address already in use` / `BindException` in Server console | Another Server instance (or program) uses the port | Close the other instance, or start on another port: `run_server.bat 8081` and update Admin/Client port to `8081`. |
-| `javac` is not recognized | JDK not installed or not on `PATH` | Install JDK 11+ and add its `bin` folder to `PATH`; reopen Command Prompt. |
+| Client shows **Disconnected from Server** | Server not running, wrong IP/port, or firewall blocking | Start the Server; check Client **Settings** (or `Client\SaveSettings\client-config.properties`); allow TCP 8080 on the Private firewall profile; confirm both PCs are on the same LAN. |
+| Admin login says it cannot reach the Server / connection refused | Server not running or wrong address | On the login screen click **Settings**, enter the Server PC's IPv4 address and port, save, then log in. |
+| Works on the Server PC but not from another PC | Admin/Client still use `127.0.0.1` | Replace `127.0.0.1` with the Server PC's LAN IPv4 address from `ipconfig` in Admin and Client settings. |
+| `Address already in use` / `BindException` | Another program or Server instance uses the port | Close the other instance, or start the Server on another port (`run_server.bat 8081`) and update Admin and Client settings to match. |
+| `javac` is not recognized | JDK not installed or not on `PATH` | Install JDK 11+ and add its `bin` folder to `PATH`; reopen the terminal. |
 | `Invalid username or password` | Wrong credentials | Use `admin` / `admin123`. |
-| Clients do not update after Server restart | Client still retrying | Wait about 4 seconds - it reconnects automatically. If it does not, check the Server is on the same IP/port. |
-| Server works locally, but remote PCs time out | Windows Firewall or network profile is Public | Add the inbound TCP rule (section 8) and set the network profile to Private. |
-| Clients on Wi-Fi cannot reach the Server PC | Router "AP isolation" / guest network | Use the same non-guest network or connect both PCs to the same switch/router. |
-| Settings saved in Admin but login still fails | New settings only take effect on the login screen | After saving you are returned to login automatically; retry with the new address. |
+| Clients do not update after Server restart | Client still retrying or wrong address | Wait about 4 seconds for automatic reconnect; verify Server IP/port in Client **Settings**. |
+| Remote PCs time out | Windows Firewall or Public network profile | Add the inbound TCP rule for the Private profile (section 8) and set the network profile to Private. |
+| Wi-Fi Clients cannot reach the Server PC | Router "AP isolation" / guest network | Use the same non-guest network or connect both PCs to the same switch/router. |
+| Admin returns to login after saving Settings | Expected from the dashboard Settings page | The save closes the old connection; log in again using the new address. The login-screen **Settings** dialog only updates the displayed address and closes. |
+| Client keeps trying the old address after a manual file edit | Manual file edits are loaded at startup | Change settings through the Client **Settings** dialog, or restart the Client after editing the file. |
 
 ---
 
 ## 11. Notes and Limitations
 
-- Credentials and announcement text travel as Base64 over plain TCP - this is a
-  student LAN project and **not encrypted**. Do not use it on untrusted networks.
-- The admin account is a single fixed account defined on the Server; there is
+- Credentials and announcement text are **Base64-encoded, not encrypted**, and
+  travel over plain TCP. Base64 is only an encoding for safe framing. This is a
+  student LAN project: use it only on a trusted local network, never on an
+  untrusted network.
+- The admin account is a single fixed account defined in the Server; there is
   no user management.
 - The Admin must be logged in for POST / EDIT / DELETE; unauthenticated
   connections are read-only (LIST / PING).
-- Client settings (`client-config.properties`) are edited in a text file; only
-  the Admin has a Settings screen.
-- If a Client stays connected for a long time, an announcement that expires is
-  hidden from the dashboard immediately (checked on every update) and is removed
-  from the list on the next refresh, reconnect, or connection start.
+- Client settings are saved locally in
+  `Client\SaveSettings\client-config.properties`; the Client Settings dialog is
+  available without login and reconnects automatically on save.
+- Expired announcements are hidden from Clients but remain in Admin history
+  until deleted.
 - Tested on Windows with OpenJDK 25; requires JDK 11 or newer.

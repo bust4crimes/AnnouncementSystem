@@ -1,0 +1,19 @@
+{ // Start of VS Code's settings file.
+    "java.project.sourcePaths": [ // Folders where Java looks for your code.
+        "Server", // Server code folder.
+        "Admin", // Admin code folder.
+        "Client" // Client code folder.
+    ], // End of the code folders list.
+    "java.project.outputPath": "out", // Where VS Code puts compiled Java files.
+    "java.project.resourceFilters": [ // Folders Java should skip so they don't cause false warnings.
+        "node_modules", // Skip Node packages if any exist.
+        "\\.git", // Skip Git's hidden tracking folder.
+        "out", // Skip compiled output files.
+        "Server/announcements", // Skip saved announcements data.
+        "Admin/SaveSettings", // Skip saved Admin settings.
+        "Client/SaveSettings" // Skip saved Client settings.
+    ], // End of the skip list.
+    "files.exclude": { // Folders to hide from the left file sidebar.
+        "**/out": true // Hide any "out" folder, but keep it on the disk.
+    } // End of the hide list.
+} // End of the settings file.
