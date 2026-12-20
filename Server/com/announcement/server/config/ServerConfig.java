@@ -6,7 +6,7 @@ package com.announcement.server.config; // Puts this file inside the server conf
 
 public final class ServerConfig { // Holds shared settings and login defaults for the Announcement Server.
     // Default TCP listening port. Can be overridden with a command-line argument.
-    public static final int DEFAULT_PORT = 8080; // Port 8080 used when no CLI port is given.
+    public static final int DEFAULT_PORT = 8000; // Port 8000 used when no CLI port is given.
 
     // Directory (relative to the working directory) where announcements are persisted.
     public static final String STORAGE_DIR = "announcements"; // Folder where saved announcement data lives.

@@ -12,7 +12,7 @@ public final class AdminConfig { // Holds and saves the Admin app's Server IP an
 
     private static final String FILE_NAME = "SaveSettings/admin-config.properties"; // Where saved Admin settings live.
     public static final String DEFAULT_HOST = "127.0.0.1"; // Default IP (this same computer).
-    public static final int DEFAULT_PORT = 8080; // Default port number the Server listens on.
+    public static final int DEFAULT_PORT = 8000; // Default port number the Server listens on.
 
     private static String host = DEFAULT_HOST; // Current Server IP in memory.
     private static int port = DEFAULT_PORT; // Current Server port in memory.

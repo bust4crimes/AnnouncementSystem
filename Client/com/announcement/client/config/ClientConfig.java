@@ -17,7 +17,7 @@ public final class ClientConfig { // Shared settings holder for the Client's Ser
 
     private static final String FILE_NAME = "SaveSettings/client-config.properties"; // Path where saved settings live.
     public static final String DEFAULT_HOST = "127.0.0.1"; // Default loopback IP for same-computer testing.
-    public static final int DEFAULT_PORT = 8080; // Default TCP port the Server listens on.
+    public static final int DEFAULT_PORT = 8000; // Default TCP port the Server listens on.
 
     private static String host = DEFAULT_HOST; // Current Server IP address in memory.
     private static int port = DEFAULT_PORT; // Current Server port number in memory.
