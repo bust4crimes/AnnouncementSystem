@@ -15,7 +15,7 @@ public class AdminMain { // The main starting class for the Admin app.
 
     public static void main(String[] args) { // The first code Java runs when the app starts.
         try { // Tries to apply the computer's normal window style.
-            UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()); // Matches the app's look to your OS (like Windows).
+            UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()); // Matches the app's look to OS (like Windows).
         } catch (Exception ignored) { // If that style fails to load, don't crash the app.
             // Fall back to the default Swing look and feel.
         } // Ends the style setup.
