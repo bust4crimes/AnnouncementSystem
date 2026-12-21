@@ -1,86 +1,86 @@
-package com.announcement.admin.config; // Puts this file inside the admin config folder.
+package com.announcement.admin.config; // Registers the admin config package so AdminSocketClient and settings panels share package visibility.
 
-import java.io.File; // Represents a file or folder path on the computer.
-import java.io.FileInputStream; // Opens a file so we can read text from it.
-import java.io.FileOutputStream; // Opens a file so we can write text to it.
-import java.io.IOException; // Signals file-reading or file-saving errors.
-import java.io.InputStream; // General reader type for incoming file data.
-import java.io.OutputStream; // General writer type for outgoing file data.
-import java.util.Properties; // Key-value helper for `.properties` settings files.
+import java.io.File; // Represents disk paths so load() and save() can check existence and create parent folders.
+import java.io.FileInputStream; // Opens the properties file for reading so try-with-resources can feed InputStream.
+import java.io.FileOutputStream; // Opens the properties file for writing so try-with-resources can feed OutputStream.
+import java.io.IOException; // Declares file I/O failures so load() and save() can log errors and fall back cleanly.
+import java.io.InputStream; // Abstracts the input source so Properties.load() and auto-close work uniformly.
+import java.io.OutputStream; // Abstracts the output target so Properties.store() and auto-close work uniformly.
+import java.util.Properties; // Parses and serializes key-value config entries so host and port persist across restarts.
 
-public final class AdminConfig { // Holds and saves the Admin app's Server IP and port (cannot be subclassed).
+public final class AdminConfig { // Holds mutable in-memory admin connection settings backed by a local properties file.
 
-    private static final String FILE_NAME = "SaveSettings/admin-config.properties"; // Where saved Admin settings live.
-    public static final String DEFAULT_HOST = "127.0.0.1"; // Default IP (this same computer).
-    public static final int DEFAULT_PORT = 8000; // Default port number the Server listens on.
+    private static final String FILE_NAME = "SaveSettings/admin-config.properties"; // Sets the relative config path used by both load() and save().
+    public static final String DEFAULT_HOST = "127.0.0.1"; // Sets the loopback fallback IP so local testing works without a saved file.
+    public static final int DEFAULT_PORT = 8000; // Sets the default server port so connections match ServerConfig.DEFAULT_PORT.
 
-    private static String host = DEFAULT_HOST; // Current Server IP in memory.
-    private static int port = DEFAULT_PORT; // Current Server port in memory.
+    private static String host = DEFAULT_HOST; // Stores the active server IP in memory so getters and save() read the latest value.
+    private static int port = DEFAULT_PORT; // Stores the active server port in memory so getters and save() read the latest value.
 
-    static { // Runs once automatically when AdminConfig is first used.
-        load(); // Loads any previously saved settings from disk.
+    static { // Runs once on class initialization so settings are populated before any caller reads getHost()/getPort().
+        load(); // Reads persisted values from disk immediately on first access.
     }
 
-    private AdminConfig() { // Private constructor so nobody does `new AdminConfig()`.
-        // Utility class - prevent instantiation. // Reminder that this is just a shared helpers/settings holder.
+    private AdminConfig() { // Hides the constructor so callers only access the static config methods.
+        // Utility class - prevent instantiation. // Keeps all state synchronized on class-level helpers.
     }
 
     /** Loads saved settings, falling back to the defaults when absent. */
-    public static synchronized void load() { // Reads saved settings safely (one thread at a time).
-        File file = new File(FILE_NAME); // Points to the settings file.
-        if (!file.exists()) { // If no saved file exists yet...
-            return; // Keep the default IP and port.
+    public static synchronized void load() { // Serializes disk reads against concurrent save()/getter/setter calls.
+        File file = new File(FILE_NAME); // Resolves the target config file from FILE_NAME for the existence check.
+        if (!file.exists()) { // Detects first-run setups so defaults stay intact without logging an error.
+            return; // Leaves host/port at their defaults and exits load().
         }
-        Properties props = new Properties(); // Empty key-value table for the file contents.
-        try (InputStream in = new FileInputStream(file)) { // Opens the file and auto-closes it when done.
-            props.load(in); // Reads the lines from the properties file.
-            host = props.getProperty("server.host", DEFAULT_HOST).trim(); // Gets the saved IP (or default) and trims spaces.
-            port = Integer.parseInt(props.getProperty("server.port", String.valueOf(DEFAULT_PORT)).trim()); // Converts the saved port text into a number.
-        } catch (IOException | NumberFormatException e) { // If the file is unreadable or the port isn't a valid number...
-            System.err.println("Could not load " + FILE_NAME + ": " + e.getMessage()); // Prints a warning instead of crashing.
+        Properties props = new Properties(); // Allocates a map to receive parsed entries from props.load().
+        try (InputStream in = new FileInputStream(file)) { // Opens the file stream and closes it automatically on exit.
+            props.load(in); // Parses key-value lines so getProperty() can query server.host and server.port.
+            host = props.getProperty("server.host", DEFAULT_HOST).trim(); // Reads and trims the saved IP so AdminSocketClient dials the right address.
+            port = Integer.parseInt(props.getProperty("server.port", String.valueOf(DEFAULT_PORT)).trim()); // Parses the saved port string into an int for socket binding.
+        } catch (IOException | NumberFormatException e) { // Catches unreadable files or non-numeric ports so defaults remain active.
+            System.err.println("Could not load " + FILE_NAME + ": " + e.getMessage()); // Logs the failure reason with the config path.
         }
     }
 
     /** Saves the current settings inside SaveSettings/ next to the application. */
-    public static synchronized void save() { // Writes the current IP and port to disk safely.
-        File file = new File(FILE_NAME); // Points to the target settings file.
-        File parent = file.getParentFile(); // Gets the `SaveSettings` folder.
-        if (parent != null && !parent.exists() && !parent.mkdirs()) { // If the folder is missing and can't be created...
-            System.err.println("Could not create directory: " + parent.getAbsolutePath()); // Prints an error message.
-            return; // Stops before trying to write the file.
+    public static synchronized void save() { // Serializes disk writes so in-memory host/port values are snapshotted consistently.
+        File file = new File(FILE_NAME); // Wraps FILE_NAME so getParentFile() can locate the SaveSettings directory.
+        File parent = file.getParentFile(); // Extracts the parent folder for existence and mkdirs() checks.
+        if (parent != null && !parent.exists() && !parent.mkdirs()) { // Creates missing folders and aborts if directory creation fails.
+            System.err.println("Could not create directory: " + parent.getAbsolutePath()); // Logs the unwritable folder path.
+            return; // Skips FileOutputStream so it doesn't throw a secondary FileNotFoundException.
         }
 
-        Properties props = new Properties(); // Prepares key-value entries to write.
-        props.setProperty("server.host", host); // Stores the current IP.
-        props.setProperty("server.port", String.valueOf(port)); // Stores the current port as text.
-        try (OutputStream out = new FileOutputStream(file)) { // Opens the file for writing and auto-closes it.
-            props.store(out, "Admin connection settings"); // Writes the settings and a short header comment.
-        } catch (IOException e) { // If saving fails...
-            System.err.println("Could not save " + FILE_NAME + ": " + e.getMessage()); // Prints an error message.
+        Properties props = new Properties(); // Prepares a fresh key-value set so props.store() writes clean output.
+        props.setProperty("server.host", host); // Records the current host string for serialization.
+        props.setProperty("server.port", String.valueOf(port)); // Converts port to text so Properties can store it.
+        try (OutputStream out = new FileOutputStream(file)) { // Opens/truncates the target file and closes it after writing.
+            props.store(out, "Admin connection settings"); // Writes the header comment and properties to disk.
+        } catch (IOException e) { // Catches permission or disk-full errors during write.
+            System.err.println("Could not save " + FILE_NAME + ": " + e.getMessage()); // Reports the save failure without crashing the app.
         }
     }
 
-    public static synchronized String getHost() { // Returns the current Server IP.
-        return host; // Sends back `host`.
+    public static synchronized String getHost() { // Reads the current host under the class lock for visibility.
+        return host; // Returns the active server IP.
     }
 
-    public static synchronized void setHost(String value) { // Updates the Server IP in memory.
-        host = value; // Saves the new IP.
+    public static synchronized void setHost(String value) { // Updates the host in memory before save() or connect().
+        host = value; // Stores the new IP value.
     }
 
-    public static synchronized int getPort() { // Returns the current Server port.
-        return port; // Sends back `port`.
+    public static synchronized int getPort() { // Reads the current port under the class lock for visibility.
+        return port; // Returns the active server port.
     }
 
-    public static synchronized void setPort(int value) { // Updates the Server port in memory.
-        port = value; // Saves the new port.
+    public static synchronized void setPort(int value) { // Updates the port in memory before save() or connect().
+        port = value; // Stores the new port value.
     }
 
-    public static String getDefaultHost() { // Returns the fallback default IP (`127.0.0.1`).
-        return DEFAULT_HOST; // Sends back `DEFAULT_HOST`.
+    public static String getDefaultHost() { // Exposes the fallback IP so UI settings can offer a reset action.
+        return DEFAULT_HOST; // Returns 127.0.0.1.
     }
 
-    public static int getDefaultPort() { // Returns the fallback default port (`8000`).
-        return DEFAULT_PORT; // Sends back `DEFAULT_PORT`.
+    public static int getDefaultPort() { // Exposes the fallback port so UI settings can offer a reset action.
+        return DEFAULT_PORT; // Returns 8000.
     }
 }

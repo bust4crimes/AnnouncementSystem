@@ -1,120 +1,120 @@
 /*
-- AnnouncementServer.java
-- Listens for TCP connections, starts one ClientHandler per connection and
-- broadcasts announcement changes to subscribed Client connections.
+ * AnnouncementServer.java
+ * Listens for TCP connections, starts one ClientHandler per connection and
+ * broadcasts announcement changes to subscribed Client connections.
  */
-package com.announcement.server.network; // Puts this file inside the server network folder.
+package com.announcement.server.network; // Sets the server network package so ClientHandler and ServerConfig share package visibility.
 
-import com.announcement.server.config.ServerConfig; // Holds server constants like port backlog, storage path, and admin user.
-import com.announcement.server.storage.AnnouncementStore; // Handles saving and loading announcements from disk.
+import com.announcement.server.config.ServerConfig; // Imports backlog, storage, and admin constants so start() and log() can read them.
+import com.announcement.server.storage.AnnouncementStore; // Imports the persistence layer so the constructor can load or prepare announcements.
 
-import java.io.File; // Represents the storage file path for logging.
-import java.io.IOException; // Signals socket bind, accept, or close errors.
-import java.net.InetSocketAddress; // Combines port and backlog for binding the server socket.
-import java.net.ServerSocket; // Listens for incoming TCP connections from Admin and Client apps.
-import java.net.Socket; // Represents one connected Admin or Client session.
-import java.text.SimpleDateFormat; // Formats console log timestamps.
-import java.util.Date; // Current time object used for log lines.
-import java.util.List; // Ordered collection interface.
-import java.util.concurrent.CopyOnWriteArrayList; // Thread-safe list of active connection handlers.
+import java.io.File; // Represents the storage path so start() can log the resolved database file location.
+import java.io.IOException; // Declares bind, accept, and close failures so start() and stop() can handle them cleanly.
+import java.net.InetSocketAddress; // Pairs port and backlog so serverSocket.bind() can open the LAN listener.
+import java.net.ServerSocket; // Listens for incoming TCP connections so start() can accept Admin and Client sessions.
+import java.net.Socket; // Represents one accepted connection so start() can wrap it in a ClientHandler.
+import java.text.SimpleDateFormat; // Formats HH:mm:ss timestamps so log() outputs consistent console lines.
+import java.util.Date; // Captures the current time so SimpleDateFormat can format each log entry.
+import java.util.List; // Exposes the active handler collection type for broadcast() and cleanup loops.
+import java.util.concurrent.CopyOnWriteArrayList; // Provides a thread-safe handler list so accept, remove, and broadcast don't collide.
 
-public class AnnouncementServer { // Core TCP server that accepts connections and pushes live updates to Clients.
+public class AnnouncementServer { // Coordinates TCP listening, per-connection handlers, storage access, and client broadcasts.
 
-    private final int port; // TCP port this server listens on.
-    private final AnnouncementStore store; // Persistent storage for announcements.
-    private final List<ClientHandler> handlers = new CopyOnWriteArrayList<>(); // All currently connected handlers.
+    private final int port; // Stores the TCP port so start() knows which address to bind.
+    private final AnnouncementStore store; // Holds the persistent store initialized in the constructor for handlers to read/write.
+    private final List<ClientHandler> handlers = new CopyOnWriteArrayList<>(); // Tracks live sessions so broadcast() and stop() can iterate safely.
 
-    private volatile boolean running = false; // True while the server accept loop is active.
-    private ServerSocket serverSocket; // Listening socket bound to the LAN port.
+    private volatile boolean running = false; // Tracks accept-loop state across threads so stop() and catch blocks see shutdowns immediately.
+    private ServerSocket serverSocket; // Holds the bound listening socket so start(), stop(), and close checks share it.
 
-    public AnnouncementServer(int port) { // Initializes the server with its port and storage backend.
-        this.port = port; // Saves the listening port.
-        this.store = new AnnouncementStore(); // Loads or prepares the announcement storage file.
+    public AnnouncementServer(int port) { // Initializes server fields before start() is called.
+        this.port = port; // Saves the requested port so start() can bind it.
+        this.store = new AnnouncementStore(); // Creates the storage backend so getStore() and handlers have persisted data ready.
     }
 
-    public AnnouncementStore getStore() { // Gives `ClientHandler` access to the shared announcement store.
-        return store; // Returns the store instance.
+    public AnnouncementStore getStore() { // Exposes the shared store so ClientHandler can persist and query announcements.
+        return store; // Returns the initialized AnnouncementStore instance.
     }
 
     /** Accepts connections forever (until stop() is called). */
-    public void start() { // Opens the listening socket and spawns a handler thread for each caller.
-        try { // Guards socket setup and the accept loop.
-            serverSocket = new ServerSocket(); // Creates an unbound server socket.
-            serverSocket.setReuseAddress(true); // Lets the port be reused quickly after restarts.
+    public void start() { // Binds the listening socket, runs the accept loop, and guarantees cleanup on exit.
+        try { // Wraps socket setup and accept() so failures route to logging and finally cleanup.
+            serverSocket = new ServerSocket(); // Creates an unbound socket so setReuseAddress() and bind() can configure it first.
+            serverSocket.setReuseAddress(true); // Allows quick rebinding after restarts so TIME_WAIT doesn't block start().
             // Bind to all interfaces so other computers on the LAN can connect.
-            serverSocket.bind(new InetSocketAddress(port), ServerConfig.BACKLOG); // Starts listening on every network adapter.
-            running = true; // Marks the server as running.
+            serverSocket.bind(new InetSocketAddress(port), ServerConfig.BACKLOG); // Opens the listener on all NICs using the configured backlog.
+            running = true; // Marks the loop active only after bind() succeeds so shutdown checks match reality.
 
-            log("Server started. Listening on port " + port + " (all interfaces)."); // Logs startup port.
-            log("Storage file: " // Logs the full path of the database file.
-                    + new File(ServerConfig.STORAGE_DIR, ServerConfig.STORAGE_FILE).getAbsolutePath()); // Resolves absolute path.
-            log("Admin username: " + ServerConfig.ADMIN_USERNAME); // Prints configured admin account name.
-            log("Waiting for Admin and Client connections..."); // Signals readiness in the console.
+            log("Server started. Listening on port " + port + " (all interfaces)."); // Confirms the bound port in console output.
+            log("Storage file: " // Starts the storage-path log line using the configured directory and filename.
+                    + new File(ServerConfig.STORAGE_DIR, ServerConfig.STORAGE_FILE).getAbsolutePath()); // Resolves and prints the full disk path.
+            log("Admin username: " + ServerConfig.ADMIN_USERNAME); // Logs the configured admin account for operator visibility.
+            log("Waiting for Admin and Client connections..."); // Signals that the accept loop is ready for incoming sockets.
 
-            while (running) { // Keeps accepting new connections until shutdown.
-                Socket socket = serverSocket.accept(); // Blocks until an Admin or Client connects.
-                log("Connection accepted from " + socket.getRemoteSocketAddress()); // Logs the caller's IP and port.
+            while (running) { // Loops across connections so the server stays up until stop() flips running.
+                Socket socket = serverSocket.accept(); // Blocks until a client dials in, returning a live session socket.
+                log("Connection accepted from " + socket.getRemoteSocketAddress()); // Records the remote IP/port for debugging.
 
-                ClientHandler handler = new ClientHandler(socket, this); // Creates a protocol handler for this socket.
-                handlers.add(handler); // Tracks the active handler for broadcasts and cleanup.
-                Thread thread = new Thread(handler, "client-" + socket.getPort()); // Names a worker thread for debugging.
-                thread.setDaemon(true); // Allows JVM shutdown if needed.
-                thread.start(); // Starts reading commands from this connection.
+                ClientHandler handler = new ClientHandler(socket, this); // Wraps socket and server reference so the handler can use getStore()/broadcast().
+                handlers.add(handler); // Registers the handler before starting its thread so broadcasts and stop() can reach it.
+                Thread thread = new Thread(handler, "client-" + socket.getPort()); // Names a worker thread from the socket port for easier logs.
+                thread.setDaemon(true); // Lets the JVM exit cleanly if a handler thread is still winding down.
+                thread.start(); // Launches the handler loop so commands from this socket are processed concurrently.
             }
-        } catch (IOException e) { // Handles socket errors during accept or shutdown.
-            if (running) { // Only reports an error if we didn't intentionally stop.
-                log("Server socket error: " + e.getMessage()); // Logs the failure reason.
+        } catch (IOException e) { // Catches bind, accept, or close errors thrown during the session.
+            if (running) { // Suppresses expected errors from stop() closing serverSocket during shutdown.
+                log("Server socket error: " + e.getMessage()); // Reports unexpected socket failures to the console.
             }
-        } finally { // Always runs when `start()` exits.
-            stop(); // Ensures sockets and handlers are closed.
+        } finally { // Runs on every exit path so open sockets and handlers are never leaked.
+            stop(); // Tears down the listening socket and every active ClientHandler.
         }
     }
 
     /** Stops the listener and closes every open connection. */
-    public void stop() { // Cleanly shuts down the listening socket and all active clients.
-        if (!running && serverSocket == null) { // Avoids duplicate shutdown work.
-            return; // Already stopped.
+    public void stop() { // Idempotently closes the server socket, disconnects handlers, and clears state.
+        if (!running && serverSocket == null) { // Skips redundant teardown if stop() already ran or start() never bound.
+            return; // Exits early without logging a duplicate stop message.
         }
-        running = false; // Stops the accept loop.
-        try { // Attempts to close the listening socket.
-            if (serverSocket != null && !serverSocket.isClosed()) { // Only close if still open.
-                serverSocket.close(); // Unblocks `accept()` and frees the port.
+        running = false; // Flips the loop guard first so accept loops and error checks stop immediately.
+        try { // Guards listening-socket closure against shutdown I/O exceptions.
+            if (serverSocket != null && !serverSocket.isClosed()) { // Avoids closing a null or already-closed socket.
+                serverSocket.close(); // Releases the port and unblocks any thread waiting in accept().
             }
-        } catch (IOException ignored) { // Ignores close errors during shutdown.
-            // Already closed. // Nothing else needed.
+        } catch (IOException ignored) { // Absorbs close errors so handler cleanup still runs.
+            // Already closed. // Safe to proceed directly to client teardown.
         }
-        for (ClientHandler handler : handlers) { // Loops over every connected session.
-            handler.close(); // Closes each client socket cleanly.
+        for (ClientHandler handler : handlers) { // Iterates the snapshot list so each session is closed once.
+            handler.close(); // Drops the client socket and stops its handler loop.
         }
-        handlers.clear(); // Empties the active handler list.
-        log("Server stopped."); // Confirms shutdown in the console.
+        handlers.clear(); // Empties the registry so stale handlers aren't retained in memory.
+        log("Server stopped."); // Confirms shutdown completion in the console.
     }
 
-    public void removeHandler(ClientHandler handler) { // Removes a disconnected handler from the broadcast list.
-        handlers.remove(handler); // Safe removal on `CopyOnWriteArrayList`.
+    public void removeHandler(ClientHandler handler) { // Unregisters a finished session so broadcasts skip dead handlers.
+        handlers.remove(handler); // Removes handler thread-safely from CopyOnWriteArrayList.
     }
 
     /**
-- Sends one broadcast line to every subscribed Client connection except
-- the sender. A broken connection is skipped without interrupting others.
+     * Sends one broadcast line to every subscribed Client connection except
+     * the sender. A broken connection is skipped without interrupting others.
      *
-- @return number of connections the line was sent to
+     * @return number of connections the line was sent to
      */
-    public int broadcast(String line, ClientHandler sender) { // Pushes an announcement update to listening Clients.
-        int count = 0; // Tracks how many Clients received the message.
-        for (ClientHandler handler : handlers) { // Checks every connected session.
-            if (handler == sender || !handler.isSubscribedClient()) { // Skips the sender and unsubscribed/Admin sockets.
-                continue; // Move to next handler.
+    public int broadcast(String line, ClientHandler sender) { // Pushes a protocol line to active subscribed clients and counts deliveries.
+        int count = 0; // Initializes the recipient counter before iterating handlers.
+        for (ClientHandler handler : handlers) { // Scans all active connections without blocking concurrent adds/removals.
+            if (handler == sender || !handler.isSubscribedClient()) { // Filters out the originator and non-subscribed/Admin sockets.
+                continue; // Moves to the next handler without sending.
             }
-            handler.sendLine(line); // Sends the `BROADCAST` line over TCP.
-            count++; // Increments delivery counter.
+            handler.sendLine(line); // Writes the broadcast frame over the recipient's socket.
+            count++; // Records one successful delivery for the return value.
         }
-        return count; // Returns total recipients notified.
+        return count; // Returns how many clients were notified.
     }
 
     /** Console log with a timestamp. */
-    public static void log(String message) { // Prints a timestamped `[HH:mm:ss]` line to standard output.
-        String time = new SimpleDateFormat("HH:mm:ss").format(new Date()); // Formats current local time.
-        System.out.println("[" + time + "] " + message); // Writes the formatted log entry.
+    public static void log(String message) { // Prints a local-time-prefixed message to standard output.
+        String time = new SimpleDateFormat("HH:mm:ss").format(new Date()); // Formats the current clock time for the prefix.
+        System.out.println("[" + time + "] " + message); // Emits the timestamped line to the server console.
     }
 }
